@@ -35,6 +35,7 @@ import { Title } from '@gitroom/frontend/components/layout/title';
 import { TopMenu } from '@gitroom/frontend/components/layout/top.menu';
 import { LanguageComponent } from '@gitroom/frontend/components/layout/language.component';
 import { ChromeExtensionComponent } from '@gitroom/frontend/components/layout/chrome.extension.component';
+import { LegalLinksComponent } from '@gitroom/frontend/components/layout/legal.links.component';
 import NotificationComponent from '@gitroom/frontend/components/notifications/notification.component';
 import { OrganizationSelector } from '@gitroom/frontend/components/layout/organization.selector';
 import { StreakComponent } from '@gitroom/frontend/components/layout/streak.component';
@@ -137,6 +138,7 @@ export const LayoutComponent = ({ children }: { children: ReactNode }) => {
                             <Logo />
                           </div>
                           <TopMenu />
+                          <LegalLinksComponent />
                         </div>
                       </div>
                     </div>

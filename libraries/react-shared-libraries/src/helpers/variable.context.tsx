@@ -34,6 +34,8 @@ interface VariableContextInterface {
   dub: boolean;
   mediaProcessing: boolean;
   automations?: boolean;
+  planFeatures?: { ai: boolean; aiVideos: boolean; clipping: boolean };
+  sourceCodeUrl?: string;
   sentryDsn: string;
   extensionId: string;
   googleAdsId?: string;
@@ -74,6 +76,8 @@ const VariableContext = createContext({
   dub: false,
   mediaProcessing: false,
   automations: false,
+  planFeatures: { ai: false, aiVideos: false, clipping: false },
+  sourceCodeUrl: '',
   sentryDsn: '',
   extensionId: '',
   recaptchaSiteKey: '',

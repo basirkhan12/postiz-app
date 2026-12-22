@@ -208,11 +208,16 @@ export abstract class SocialAbstract {
    *
    * Note: video-duration validations that used to run in the browser are not
    * re-implemented here (no ffmpeg dependency). Image-dimension checks use sharp.
+   *
+   * `integration` (with its access token) lets a provider check rules that
+   * depend on the account's current settings on the platform. A RefreshToken
+   * thrown from here makes the caller refresh the token and validate again.
    */
   async checkValidity(
     posts: Array<ValidityMedia[]>,
     settings: any,
-    additionalSettings: any[]
+    additionalSettings: any[],
+    integration?: Integration
   ): Promise<string | true> {
     return true;
   }

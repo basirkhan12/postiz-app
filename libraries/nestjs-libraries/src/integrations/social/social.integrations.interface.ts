@@ -230,10 +230,14 @@ export interface SocialProvider
   refreshErrorMessage?(err: any): string | undefined;
   dto?: any;
   maxLength: (additionalSettings?: any, settings?: any) => number;
+  // Optional: revokes the app's access on the platform when the channel is
+  // disconnected. Failures are ignored, the stored tokens are deleted anyway.
+  revokeToken?(accessToken: string): Promise<void>;
   checkValidity(
     posts: Array<{ path: string; thumbnail?: string; alt?: string }[]>,
     settings: any,
-    additionalSettings: any[]
+    additionalSettings: any[],
+    integration?: Integration
   ): Promise<string | true>;
   checkPostStatus(
     accessToken: string,

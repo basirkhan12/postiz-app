@@ -1170,15 +1170,32 @@ export class PostsService {
         }
 
         // Provider-specific media validation (the old client `checkValidity`).
+        // The integration lets a provider check the account's current rules
+        // on the platform; an expired token is refreshed once and validated
+        // again.
         let errors: string | true = true;
         try {
           errors = await provider.checkValidity(
             media,
             settings,
-            additionalSettings
+            additionalSettings,
+            integration
           );
         } catch (err: any) {
           errors = err?.message || 'Invalid media';
+          if (err instanceof RefreshToken) {
+            const refreshed = await this._refreshIntegrationService
+              .refresh(integration)
+              .catch(() => false as const);
+            errors = refreshed
+              ? await provider
+                  .checkValidity(media, settings, additionalSettings, {
+                    ...integration,
+                    token: refreshed.accessToken,
+                  })
+                  .catch((e: any) => e?.message || 'Invalid media')
+              : 'Please reconnect this channel';
+          }
         }
 
         const maximumCharacters = provider.maxLength(

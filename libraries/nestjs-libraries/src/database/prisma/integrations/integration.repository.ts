@@ -1055,6 +1055,8 @@ export class IntegrationRepository {
     });
   }
 
+  // The row stays (posts and reconnects refer to it), but its tokens go:
+  // reconnecting the channel stores new ones
   deleteChannel(org: string, id: string) {
     return this._integration.model.integration.update({
       select: {
@@ -1066,6 +1068,8 @@ export class IntegrationRepository {
       },
       data: {
         deletedAt: new Date(),
+        token: '',
+        refreshToken: null,
       },
     });
   }

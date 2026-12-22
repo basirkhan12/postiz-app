@@ -3,8 +3,8 @@ import { getT } from '@gitroom/react/translation/get.translation.service.backend
 export const dynamic = 'force-dynamic';
 import { ReactNode } from 'react';
 import loadDynamic from 'next/dynamic';
-import { TestimonialComponent } from '@gitroom/frontend/components/auth/testimonial.component';
 import { AttributionComponent } from '@gitroom/frontend/components/auth/attribution.component';
+import { sourceCodeUrl } from '@gitroom/helpers/utils/source.code.url';
 import { LogoTextComponent } from '@gitroom/frontend/components/ui/logo-text.component';
 import { MantineWrapper } from '@gitroom/react/helpers/mantine.wrapper';
 import { Toaster } from '@gitroom/react/toaster/toaster';
@@ -27,16 +27,53 @@ export default async function AuthLayout({
           <div className="w-full max-w-[440px] mx-auto justify-center gap-[20px] h-full flex flex-col text-white">
             <LogoTextComponent />
             <div className="flex">{children}</div>
+            <div className="flex flex-wrap gap-x-[16px] gap-y-[6px] text-[13px] text-[#A3A3A3] pt-[12px]">
+              <a className="hover:underline" href="/terms">
+                Terms of Service
+              </a>
+              <a className="hover:underline" href="/privacy">
+                Privacy Policy
+              </a>
+              {!!sourceCodeUrl() && (
+                <a
+                  className="hover:underline"
+                  href={sourceCodeUrl()}
+                  target="_blank"
+                  rel="noreferrer"
+                >
+                  Source code
+                </a>
+              )}
+              <span>
+                Built on{' '}
+                <a
+                  className="hover:underline"
+                  href="https://github.com/gitroomhq/postiz-app"
+                  target="_blank"
+                  rel="noreferrer"
+                >
+                  Postiz
+                </a>{' '}
+                (AGPL-3.0)
+              </span>
+            </div>
           </div>
         </div>
-        <div className="text-[36px] flex-1 pt-[88px] hidden lg:flex flex-col items-center">
-          <div className="text-center">
-            Over <span className="text-[42px] text-[#FC69FF]">20,000+</span>{' '}
-            Entrepreneurs use
-            <br />
-            Postiz To Grow Their Social Presence
+        <div className="flex-1 pt-[88px] px-[40px] hidden lg:flex flex-col items-center">
+          <div className="max-w-[560px] flex flex-col gap-[24px]">
+            <div className="text-[36px] font-[600] leading-[120%]">
+              Plan, schedule and publish your social media posts from one place
+            </div>
+            <ul className="flex flex-col gap-[12px] text-[16px] text-[#C9C9C9] list-disc ps-[20px]">
+              <li>
+                Connect your own Facebook, Instagram, LinkedIn, YouTube and
+                TikTok accounts
+              </li>
+              <li>Write once, adjust per channel, and see a preview</li>
+              <li>Schedule posts on a calendar and see their status</li>
+              <li>Disconnect any account at any time</li>
+            </ul>
           </div>
-          <TestimonialComponent />
         </div>
       </div>
     </MantineWrapper>

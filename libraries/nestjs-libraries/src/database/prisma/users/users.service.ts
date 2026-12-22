@@ -79,7 +79,7 @@ export class UsersService {
             .sendEmail(
               account.email,
               'Your Postiz login was changed',
-              `An administrator changed the login for your Postiz account. ` +
+              `An administrator changed the login for your account. ` +
                 `You can now sign in using ${account.email}. ` +
                 `Your subscription and plan were not changed by this switch — ` +
                 `if you intended to cancel a subscription, please do that ` +
@@ -190,14 +190,17 @@ export class UsersService {
     return this._usersRepository.updateTimezone(userId, body);
   }
 
-  // Asked on the hosted Postiz only (billing on), never on a self-hosted
-  // install. Every user is asked on the same schedule, whatever their posts
-  // did: review platforms don't allow asking only the customers who are happy
+  // Asked only where billing is on and REVIEW_ASK_URL names this service's
+  // own review page: a billing instance that is not postiz.com must never send
+  // its customers to review postiz.com. Every user is asked on the same
+  // schedule, whatever their posts did: review platforms don't allow asking
+  // only the customers who are happy
   private reviewAskSettings() {
     return {
-      url: process.env.STRIPE_PUBLISHABLE_KEY
-        ? 'https://www.trustpilot.com/evaluate/postiz.com'
-        : '',
+      url:
+        process.env.STRIPE_PUBLISHABLE_KEY && process.env.REVIEW_ASK_URL
+          ? process.env.REVIEW_ASK_URL
+          : '',
       platform: 'Trustpilot',
       firstDays: 30,
       intervalDays: 30,

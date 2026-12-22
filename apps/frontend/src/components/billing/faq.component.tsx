@@ -15,39 +15,35 @@ const useFaqList = () => {
       ? [
           {
             title: t(
-              'faq_am_i_going_to_be_charged_by_postiz',
-              'Am I going to be charged by Postiz?'
+              'faq_when_am_i_charged',
+              'When am I charged?'
             ),
             description: t(
-              'faq_to_confirm_credit_card_information_postiz_will_hold',
-              'To confirm credit card information Postiz will hold $2 and release it immediately, you can cancel your subscription anytime from settings without talking to a person'
+              'faq_trial_charge_description',
+              'Your first 7 days are a free trial. Your card is charged when the trial ends, unless you cancel before then. You can cancel anytime from Settings, without talking to anyone.'
             ),
           },
         ]
       : []),
     {
-      title: t(
-        'faq_can_i_trust_postiz_gitroom',
-        `Can I trust ${isGeneral ? 'Postiz' : 'Gitroom'}?`
-      ),
+      title: t('faq_refunds', 'Can I get a refund?'),
       description: t(
-        'faq_postiz_gitroom_is_proudly_open_source',
-        `${
-          isGeneral ? 'Postiz' : 'Gitroom'
-        } is proudly open-source! We believe in an ethical and transparent culture, meaning that ${
-          isGeneral ? 'Postiz' : 'Gitroom'
-        } will live forever. You can check out the entire code or use it for personal projects. To view the open-source repository, <a href="https://github.com/gitroomhq/postiz-app" target="_blank" style="text-decoration: underline;">click here</a>.`
+        'faq_refunds_description',
+        'Yes. If you ask within 14 days of your first payment, we refund it in full. Email support@ledgivo.app.'
+      ),
+    },
+    {
+      title: t('faq_is_it_open_source', 'Is the source code available?'),
+      description: t(
+        'faq_open_source_description',
+        'Ledgivo Social is built on Postiz, open-source software licensed under AGPL-3.0. The source code we run is linked under "Source code" in the menu.'
       ),
     },
     {
       title: t('faq_what_are_channels', 'What are channels?'),
       description: t(
-        'faq_postiz_gitroom_allows_you_to_schedule_posts',
-        `${
-          isGeneral ? 'Postiz' : 'Gitroom'
-        } allows you to schedule your posts between different channels.
-A channel is a publishing platform where you can schedule your posts.
-For example, you can schedule your posts on X, Facebook, Instagram, TikTok, YouTube, Reddit, Linkedin, Dribbble, Threads and Pinterest.`
+        'faq_channels_description',
+        'A channel is one social media account you connect, such as a Facebook Page, an Instagram account, a LinkedIn profile or page, a YouTube channel or a TikTok account. Your plan sets how many channels you can connect.'
       ),
     },
     {
@@ -67,7 +63,7 @@ For example, you can schedule your posts on X, Facebook, Instagram, TikTok, YouT
             description: t(
               'faq_delete_account_description',
               `If you don't want to continue using ${
-                isGeneral ? 'Postiz' : 'Gitroom'
+                isGeneral ? 'Ledgivo Social' : 'Gitroom'
               }, you can delete your account, including all your organizations, channels and posts. This action cannot be undone.`
             ),
             content: <DeleteAccountComponent isLink={true} />,

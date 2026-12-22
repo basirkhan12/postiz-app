@@ -1,7 +1,8 @@
 import { useVariables } from '@gitroom/react/helpers/variable.context';
 export const ChromeExtensionComponent = () => {
-  const { billingEnabled } = useVariables();
-  if (!billingEnabled) {
+  const { billingEnabled, extensionId } = useVariables();
+  // the store listing is the Postiz extension: only shown where it is set up
+  if (!billingEnabled || !extensionId) {
     return null;
   }
   return (

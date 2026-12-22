@@ -19,6 +19,8 @@ import { LinkedInPixelComponent } from '@gitroom/frontend/components/layout/link
 import { GoogleTagManagerComponent } from '@gitroom/frontend/components/layout/gtm.component';
 import { cookies } from 'next/headers';
 import { automationsEnabled } from '@gitroom/helpers/utils/automations.enabled';
+import { planFeaturesEnabled } from '@gitroom/helpers/utils/plan.features.enabled';
+import { sourceCodeUrl } from '@gitroom/helpers/utils/source.code.url';
 import {
   cookieName,
   fallbackLng,
@@ -30,9 +32,12 @@ import { ChangeDirClient } from '@gitroom/frontend/components/new-layout/change.
 export default async function AppLayout({ children }: { children: ReactNode }) {
   const cookieStore = await cookies();
   const language = cookieStore.get(cookieName)?.value || fallbackLng;
-  const Plausible = !!process.env.STRIPE_PUBLISHABLE_KEY
-    ? PlausibleProvider
-    : Fragment;
+  // Analytics only for an instance that names its own Plausible site: with
+  // billing on, the default would report this site's visits to postiz.com
+  const Plausible =
+    !!process.env.STRIPE_PUBLISHABLE_KEY && !!process.env.PLAUSIBLE_DOMAIN
+      ? PlausibleProvider
+      : Fragment;
   return (
     <html>
       <head>
@@ -91,6 +96,8 @@ export default async function AppLayout({ children }: { children: ReactNode }) {
           language={language}
           recaptchaSiteKey={process.env.RECAPTCHA_SITE_KEY || ''}
           automations={automationsEnabled()}
+          planFeatures={planFeaturesEnabled()}
+          sourceCodeUrl={sourceCodeUrl()}
           mediaProcessing={
             process.env.STORAGE_PROVIDER === 'cloudflare' &&
             !!process.env.RUNPOD_API_KEY &&
@@ -105,7 +112,7 @@ export default async function AppLayout({ children }: { children: ReactNode }) {
             <LinkedInPixelComponent />
             <GoogleTagManagerComponent gtmId={process.env.NEXT_PUBLIC_GTM_ID} />
             <Plausible
-              domain={!!process.env.IS_GENERAL ? 'postiz.com' : 'gitroom.com'}
+              domain={process.env.PLAUSIBLE_DOMAIN!}
             >
               <LayoutContext>
                 <UtmSaver />

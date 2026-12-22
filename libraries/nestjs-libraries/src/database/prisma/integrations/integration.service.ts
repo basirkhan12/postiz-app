@@ -583,7 +583,27 @@ export class IntegrationService {
     return this._integrationRepository.getPostsForChannel(org, id);
   }
 
+  // Disconnecting revokes the app's access where the platform supports it,
+  // and the repository deletes the stored tokens with the channel
   async deleteChannel(org: string, id: string) {
+    try {
+      const integration = await this._integrationRepository.getIntegrationById(
+        org,
+        id
+      );
+      const provider =
+        integration && !integration.deletedAt
+          ? this._integrationManager.getSocialIntegration(
+              integration.providerIdentifier
+            )
+          : undefined;
+      if (integration?.token && provider?.revokeToken) {
+        await provider.revokeToken(integration.token);
+      }
+    } catch (err) {
+      // the platform may already have dropped the token: delete it anyway
+    }
+
     return this._integrationRepository.deleteChannel(org, id);
   }
 

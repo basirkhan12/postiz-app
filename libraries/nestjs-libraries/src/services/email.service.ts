@@ -75,6 +75,10 @@ export class EmailService {
       return;
     }
 
+    // The digest workflows (which cannot change) prefix their subject with
+    // "[Postiz]": show the sender name of this instance instead
+    subject = subject.replace(/^\[Postiz\]/, `[${process.env.EMAIL_FROM_NAME}]`);
+
     const settingsUrl = `${process.env.FRONTEND_URL}/settings`;
     // Mail clients show an unsubscribe link next to the sender, it opens the
     // settings where the email notifications can be turned off

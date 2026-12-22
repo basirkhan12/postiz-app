@@ -11,8 +11,10 @@ import { useToaster } from '@gitroom/react/toaster/toaster';
 import { useRouter } from 'next/navigation';
 import { useFireEvents } from '@gitroom/helpers/utils/use.fire.events';
 import { useT } from '@gitroom/react/translation/get.transation.service.client';
+import { useVariables } from '@gitroom/react/helpers/variable.context';
 export const LifetimeDeal = () => {
   const t = useT();
+  const { planFeatures } = useVariables();
   const fetch = useFetch();
   const user = useUser();
   const [code, setCode] = useState('');
@@ -69,11 +71,11 @@ export const LifetimeDeal = () => {
     if (currentPricing.team_members) {
       list.push(`Unlimited team members`);
     }
-    if (currentPricing?.ai) {
+    if (currentPricing?.ai && planFeatures?.ai) {
       list.push(`AI auto-complete`);
     }
     return list;
-  }, [user]);
+  }, [user, planFeatures]);
   const nextFeature = useMemo(() => {
     if (!user?.tier) {
       return [];
@@ -92,11 +94,11 @@ export const LifetimeDeal = () => {
     if (currentPricing.team_members) {
       list.push(`Unlimited team members`);
     }
-    if (currentPricing?.ai) {
+    if (currentPricing?.ai && planFeatures?.ai) {
       list.push(`AI auto-complete`);
     }
     return list;
-  }, [user, nextPackage]);
+  }, [user, nextPackage, planFeatures]);
   if (!user?.tier) {
     return null;
   }

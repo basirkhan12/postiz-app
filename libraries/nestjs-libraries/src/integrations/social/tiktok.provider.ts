@@ -24,13 +24,18 @@ import { createReadStream } from 'fs';
 import { getSsrfSafeDispatcher } from '@gitroom/nestjs-libraries/dtos/webhooks/ssrf.safe.dispatcher';
 import { Integration } from '@prisma/client';
 import { Rules } from '@gitroom/nestjs-libraries/chat/rules.description.decorator';
+import { DashboardFunction } from '@gitroom/nestjs-libraries/integrations/dashboard.function.decorator';
+import { parseStream } from 'music-metadata';
 
 @Rules(
   [
     'TikTok can have one video or one picture or multiple pictures, it cannot be without an attachment.',
     'content_posting_method=DIRECT_POST publishes the post to the account. content_posting_method=UPLOAD does NOT publish: it only sends the media to the user inbox of the TikTok app, where the user must manually complete and publish it within 24 hours or it is discarded. Use DIRECT_POST unless the user explicitly asks to review or edit the post inside the TikTok app first.',
-    'With content_posting_method=UPLOAD, TikTok ignores every setting except the title / post content, and keeps those for photo posts only - a video arrives in the inbox without its caption (the description is empty or just "#Postiz"), so the user has to type the caption in the TikTok app. Never tell the user that video_made_with_ai, privacy_level, duet, stitch, comment, autoAddMusic, brand_content_toggle or brand_organic_toggle will be applied in UPLOAD mode - they are silently discarded. If the user asks for any of those settings, tell them it requires DIRECT_POST.',
+    'With content_posting_method=UPLOAD, TikTok ignores every setting except the title / post content, and keeps those for photo posts only - a video arrives in the inbox without its caption (TikTok may fill in a default hashtag), so the user has to type the caption in the TikTok app. Never tell the user that video_made_with_ai, privacy_level, duet, stitch, comment, autoAddMusic, brand_content_toggle or brand_organic_toggle will be applied in UPLOAD mode - they are silently discarded. If the user asks for any of those settings, tell them it requires DIRECT_POST.',
     'video_made_with_ai, duet and stitch apply to video posts only. TikTok has no equivalent field for photo posts, so those settings are discarded when the attachment is a picture.',
+    'For DIRECT_POST, privacy_level is required and must be one of the options the creator has on TikTok right now: ask the user to choose it, never pick one for them. duet, stitch and comment default to false; leave them false unless the user asks to allow them. TikTok can disable them for a creator, and then they stay off.',
+    'disclose=true marks commercial content and needs brand_organic_toggle ("Your brand") and/or brand_content_toggle ("Branded content") set to true. Branded content cannot use privacy_level=SELF_ONLY.',
+    'A video longer than the creator\'s maximum duration on TikTok is rejected at publish time, as is any post while TikTok says the creator cannot post (try again later).',
   ].join(' ')
 )
 export class TiktokProvider extends SocialAbstract implements SocialProvider {
@@ -54,7 +59,10 @@ export class TiktokProvider extends SocialAbstract implements SocialProvider {
   }
 
   override async checkValidity(
-    items: Array<ValidityMedia[]>
+    items: Array<ValidityMedia[]>,
+    settings?: TikTokDto,
+    additionalSettings?: any[],
+    integration?: Integration
   ): Promise<string | true> {
     const [firstItems] = items ?? [];
     if ((firstItems?.length ?? 0) === 0) {
@@ -85,6 +93,19 @@ export class TiktokProvider extends SocialAbstract implements SocialProvider {
         return `Image ${tooBig + 1} is ${dimensions[tooBig]?.width}x${
           dimensions[tooBig]?.height
         }, TikTok allows a maximum of 1080px on the shorter side`;
+      }
+    }
+
+    // A RefreshToken from here makes the caller refresh the token and retry
+    if (integration?.token) {
+      const { error } = await this.creatorRules(
+        integration.token,
+        settings,
+        firstItems?.[0]?.path,
+        firstItems?.every((p) => (p?.path?.indexOf?.('mp4') ?? -1) === -1)
+      );
+      if (error) {
+        return error;
       }
     }
     return true;
@@ -295,6 +316,21 @@ export class TiktokProvider extends SocialAbstract implements SocialProvider {
     return undefined;
   }
 
+  // Disconnecting the channel ends the app's access on TikTok's side too
+  async revokeToken(accessToken: string) {
+    await fetch('https://open.tiktokapis.com/v2/oauth/revoke/', {
+      headers: {
+        'Content-Type': 'application/x-www-form-urlencoded',
+      },
+      method: 'POST',
+      body: new URLSearchParams({
+        client_key: process.env.TIKTOK_CLIENT_ID!,
+        client_secret: process.env.TIKTOK_CLIENT_SECRET!,
+        token: accessToken,
+      }).toString(),
+    });
+  }
+
   async refreshToken(refreshToken: string): Promise<AuthTokenDetails> {
     const value = {
       client_key: process.env.TIKTOK_CLIENT_ID!,
@@ -420,24 +456,180 @@ export class TiktokProvider extends SocialAbstract implements SocialProvider {
   }
 
   async maxVideoLength(accessToken: string) {
-    const {
-      data: { max_video_post_duration_sec },
-    } = await (
-      await fetch(
-        'https://open.tiktokapis.com/v2/post/publish/creator_info/query/',
-        {
-          method: 'POST',
-          headers: {
-            'Content-Type': 'application/json; charset=UTF-8',
-            Authorization: `Bearer ${accessToken}`,
+    const { maxVideoPostDurationSec } = await this.creatorInfo(accessToken);
+    return {
+      maxDurationSeconds: maxVideoPostDurationSec,
+    };
+  }
+
+  // TikTok's content sharing guidelines require the latest creator info every
+  // time the posting screen opens, and again before publishing: the privacy
+  // options, interaction switches and maximum duration can change at any time.
+  @DashboardFunction()
+  async creatorInfo(accessToken: string) {
+    let body: any = {};
+    let errorMessage = '';
+    try {
+      body = await (
+        await this.fetch(
+          'https://open.tiktokapis.com/v2/post/publish/creator_info/query/',
+          {
+            method: 'POST',
+            headers: {
+              'Content-Type': 'application/json; charset=UTF-8',
+              Authorization: `Bearer ${accessToken}`,
+            },
           },
-        }
-      )
-    ).json();
+          'tiktok-error-upload',
+          0,
+          true
+        )
+      ).json();
+    } catch (err: any) {
+      // token problems keep their own handling (refresh / reconnect)
+      if (err instanceof RefreshToken || err instanceof Disconnect) {
+        throw err;
+      }
+      // TikTok refused (posting limits, banned from posting...): the creator
+      // cannot post now, handleErrors already worded the reason
+      body = { error: { code: 'creator_unavailable' } };
+      errorMessage = err?.message || '';
+    }
+
+    const data = body?.data || {};
+    const errorCode = body?.error?.code || 'ok';
 
     return {
-      maxDurationSeconds: max_video_post_duration_sec,
+      nickname: (data.creator_nickname as string) || '',
+      username: (data.creator_username as string) || '',
+      avatar: (data.creator_avatar_url as string) || '',
+      privacyLevelOptions: (data.privacy_level_options as string[]) || [],
+      commentDisabled: !!data.comment_disabled,
+      duetDisabled: !!data.duet_disabled,
+      stitchDisabled: !!data.stitch_disabled,
+      maxVideoPostDurationSec: Number(data.max_video_post_duration_sec) || 0,
+      canPost: errorCode === 'ok',
+      errorCode,
+      errorMessage,
     };
+  }
+
+  // Reads the duration from the mp4 container while streaming it, so the video
+  // never sits whole in memory. 0 when the container has no duration.
+  private async videoDurationSeconds(path: string) {
+    const stream = await this.mediaStream(path, 'tiktok-error-upload');
+    try {
+      const metadata = await parseStream(
+        stream,
+        { mimeType: 'video/mp4' },
+        { duration: true, skipCovers: true }
+      );
+      return metadata.format.duration || 0;
+    } catch (err) {
+      return 0;
+    } finally {
+      stream.destroy();
+    }
+  }
+
+  // TikTok's content sharing rules that depend on the creator's current
+  // settings. Shared by checkValidity (when a post is saved from the posting
+  // screen, the public API or the AI agent) and postPending (right before
+  // publishing). Returns the creator info and the first broken rule, if any.
+  private async creatorRules(
+    accessToken: string,
+    settings: TikTokDto | undefined,
+    mediaPath: string,
+    isPhoto: boolean
+  ) {
+    const info = await this.creatorInfo(accessToken);
+    const result = (error: string) => ({ info, error });
+
+    if (!info.canPost) {
+      return result(
+        `TikTok says this account cannot post right now. Please try again later.${
+          info.errorMessage ? ` (${info.errorMessage})` : ''
+        }`
+      );
+    }
+
+    if (!isPhoto && mediaPath && info.maxVideoPostDurationSec > 0) {
+      const duration = await this.videoDurationSeconds(mediaPath);
+      if (duration > info.maxVideoPostDurationSec) {
+        return result(
+          `This video is ${Math.ceil(duration)} seconds long. This TikTok account can post videos up to ${info.maxVideoPostDurationSec} seconds.`
+        );
+      }
+    }
+
+    if (settings?.content_posting_method === 'UPLOAD') {
+      return result('');
+    }
+
+    if (
+      !settings?.privacy_level ||
+      !info.privacyLevelOptions.includes(settings.privacy_level)
+    ) {
+      return result(
+        'Choose who can see this post. The privacy option is missing or no longer available for this TikTok account.'
+      );
+    }
+
+    const blocked = [
+      info.commentDisabled && this.assetBoolean(settings.comment) && 'comments',
+      !isPhoto && info.duetDisabled && this.assetBoolean(settings.duet) && 'Duet',
+      !isPhoto && info.stitchDisabled && this.assetBoolean(settings.stitch) && 'Stitch',
+    ].filter(Boolean);
+    if (blocked.length) {
+      return result(
+        `This TikTok account has turned off ${blocked.join(', ')}. Uncheck it to post.`
+      );
+    }
+
+    if (
+      this.assetBoolean(settings.disclose) &&
+      !this.assetBoolean(settings.brand_organic_toggle) &&
+      !this.assetBoolean(settings.brand_content_toggle)
+    ) {
+      return result(
+        'You turned on content disclosure: choose "Your brand", "Branded content" or both.'
+      );
+    }
+
+    if (
+      this.assetBoolean(settings.brand_content_toggle) &&
+      settings.privacy_level === 'SELF_ONLY'
+    ) {
+      return result(
+        'Branded content cannot be private. Choose another privacy option.'
+      );
+    }
+
+    return result('');
+  }
+
+  private async enforceCreatorRules(
+    accessToken: string,
+    firstPost: PostDetails<TikTokDto>,
+    isPhoto: boolean
+  ) {
+    const { info, error } = await this.creatorRules(
+      accessToken,
+      firstPost.settings,
+      firstPost?.media?.[0]?.path!,
+      isPhoto
+    );
+
+    if (error) {
+      throw new BadBody(
+        'tiktok-error-upload',
+        JSON.stringify({ errorCode: info.errorCode }),
+        Buffer.from('{}'),
+        error
+      );
+    }
+
+    return info;
   }
 
   // Single status check for a publish_id, no loops and no timers: `post` returns
@@ -561,7 +753,10 @@ export class TiktokProvider extends SocialAbstract implements SocialProvider {
     }
   }
 
-  private buildTikokPostInfoBody(firstPost: PostDetails<TikTokDto>) {
+  private buildTikokPostInfoBody(
+    firstPost: PostDetails<TikTokDto>,
+    creator?: { commentDisabled: boolean; duetDisabled: boolean; stitchDisabled: boolean }
+  ) {
     const isPhoto = !hasExtension(firstPost?.media?.[0]?.path, 'mp4');
     const method = this.contentPostingMethod(firstPost);
 
@@ -575,16 +770,24 @@ export class TiktokProvider extends SocialAbstract implements SocialProvider {
             ? { title: firstPost.message }
             : {}),
           ...(isPhoto ? { description: firstPost.message } : {}),
-          privacy_level:
-            firstPost.settings.privacy_level || 'PUBLIC_TO_EVERYONE',
-          ...(isPhoto
-            ? {}
-            : { disable_duet: !this.assetBoolean(firstPost.settings.duet) }),
-          disable_comment: !this.assetBoolean(firstPost.settings.comment),
+          // enforceCreatorRules already rejected a missing / unavailable option
+          privacy_level: firstPost.settings.privacy_level,
           ...(isPhoto
             ? {}
             : {
-                disable_stitch: !this.assetBoolean(firstPost.settings.stitch),
+                disable_duet:
+                  !!creator?.duetDisabled ||
+                  !this.assetBoolean(firstPost.settings.duet),
+              }),
+          disable_comment:
+            !!creator?.commentDisabled ||
+            !this.assetBoolean(firstPost.settings.comment),
+          ...(isPhoto
+            ? {}
+            : {
+                disable_stitch:
+                  !!creator?.stitchDisabled ||
+                  !this.assetBoolean(firstPost.settings.stitch),
               }),
           ...(isPhoto
             ? {}
@@ -920,6 +1123,12 @@ export class TiktokProvider extends SocialAbstract implements SocialProvider {
       ? undefined
       : await this.mediaSize(videoPath, 'tiktok-error-upload');
 
+    const creator = await this.enforceCreatorRules(
+      accessToken,
+      firstPost,
+      isPhoto
+    );
+
     const {
       data: { publish_id, upload_url },
     } = await (
@@ -935,7 +1144,7 @@ export class TiktokProvider extends SocialAbstract implements SocialProvider {
             Authorization: `Bearer ${accessToken}`,
           },
           body: JSON.stringify({
-            ...this.buildTikokPostInfoBody(firstPost),
+            ...this.buildTikokPostInfoBody(firstPost, creator),
             ...this.buildTikokSourceInfoBody(firstPost, videoSize),
           }),
         }

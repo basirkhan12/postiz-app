@@ -138,21 +138,22 @@ const BillingCycle: FC<{
   const { data: images } = useCredits('ai_images');
   const { data: videos } = useCredits('ai_videos');
   const { data: clipping } = useCredits('clipping_minutes');
+  const { planFeatures } = useVariables();
 
   const usage = [
     {
       label: t('billing_ai_images', 'AI images'),
-      total: pricing[tier]?.image_generation_count,
+      total: planFeatures?.ai ? pricing[tier]?.image_generation_count : 0,
       left: images?.credits,
     },
     {
       label: t('billing_ai_videos', 'AI videos'),
-      total: pricing[tier]?.generate_videos,
+      total: planFeatures?.aiVideos ? pricing[tier]?.generate_videos : 0,
       left: videos?.credits,
     },
     {
       label: t('billing_clipping_minutes', 'Clipping minutes'),
-      total: pricing[tier]?.clipping_minutes,
+      total: planFeatures?.clipping ? pricing[tier]?.clipping_minutes : 0,
       left: clipping?.credits,
     },
   ].filter((p) => p.total);
@@ -605,7 +606,7 @@ export const MainBillingComponent: FC<{
                 renewal?.unpaid
                   ? t(
                       'billing_cancel_unpaid_confirmation',
-                      'Your last payment did not go through, so cancelling takes effect immediately: you will lose access to Postiz as soon as you confirm, are you sure?'
+                      'Your last payment did not go through, so cancelling takes effect immediately: you will lose access to Ledgivo Social as soon as you confirm, are you sure?'
                     )
                   : 'Are you sure you want to cancel your subscription?'
               }

@@ -1,8 +1,48 @@
 import {
-  IsBoolean, ValidateIf, IsIn, IsString, MaxLength, IsOptional, IsDefined, IsNumber, Min, Max, ValidateNested
+  IsBoolean, ValidateIf, IsIn, IsString, MaxLength, IsOptional, IsDefined, IsNumber, Min, Max, ValidateNested,
+  registerDecorator, ValidationArguments, ValidationOptions, ValidatorConstraint, ValidatorConstraintInterface
 } from 'class-validator';
 import { Type } from 'class-transformer';
 import { JSONSchema } from 'class-validator-jsonschema';
+
+// TikTok's commercial content rules, which span several fields. Only checked
+// for DIRECT_POST: TikTok discards these settings on UPLOAD.
+@ValidatorConstraint({ name: 'IsTikTokDisclosure', async: false })
+export class IsTikTokDisclosureConstraint
+  implements ValidatorConstraintInterface
+{
+  validate(_value: unknown, args: ValidationArguments): boolean {
+    return !this.error(args.object as TikTokDto);
+  }
+
+  defaultMessage(args: ValidationArguments): string {
+    return this.error(args.object as TikTokDto);
+  }
+
+  private error(p: TikTokDto) {
+    if (p?.content_posting_method === 'UPLOAD') {
+      return '';
+    }
+    if (p?.disclose === true && !p.brand_organic_toggle && !p.brand_content_toggle) {
+      return 'You turned on content disclosure: choose "Your brand", "Branded content" or both';
+    }
+    if (p?.brand_content_toggle === true && p.privacy_level === 'SELF_ONLY') {
+      return 'Branded content cannot be private on TikTok';
+    }
+    return '';
+  }
+}
+
+export function IsTikTokDisclosure(validationOptions?: ValidationOptions) {
+  return function (object: object, propertyName: string) {
+    registerDecorator({
+      target: object.constructor,
+      propertyName,
+      options: validationOptions,
+      validator: IsTikTokDisclosureConstraint,
+    });
+  };
+}
 
 export class TikTokMusic {
   @IsDefined()
@@ -66,8 +106,10 @@ export class TikTokLocation {
 // post_info has no is_aigc, disable_duet or disable_stitch field.
 // music / location are TikTok Business only: the legacy TikTok provider ignores
 // them (its Content Posting API has no music_sound_info / location fields).
-// Fields stay required here (existing clients depend on it); the constraints are
-// documented, not enforced.
+// Fields stay required here (existing clients depend on it). The commercial
+// content rules are enforced by IsTikTokDisclosure; the rules that depend on
+// the creator's current TikTok settings are enforced at publish time by the
+// provider (enforceCreatorRules).
 export class TikTokDto {
   @ValidateIf((p) => p.title)
   @MaxLength(90)
@@ -77,16 +119,22 @@ export class TikTokDto {
   })
   title: string;
 
-  @IsIn([
-    'PUBLIC_TO_EVERYONE',
-    'MUTUAL_FOLLOW_FRIENDS',
-    'FOLLOWER_OF_CREATOR',
-    'SELF_ONLY',
-  ])
-  @IsString()
+  // No default: TikTok requires the creator to choose. Not needed on UPLOAD,
+  // where TikTok ignores it and the user chooses inside the TikTok app.
+  @ValidateIf((p) => p.content_posting_method !== 'UPLOAD')
+  @IsIn(
+    [
+      'PUBLIC_TO_EVERYONE',
+      'MUTUAL_FOLLOW_FRIENDS',
+      'FOLLOWER_OF_CREATOR',
+      'SELF_ONLY',
+    ],
+    { message: 'Choose who can see this TikTok post' }
+  )
+  @IsString({ message: 'Choose who can see this TikTok post' })
   @JSONSchema({
     description:
-      'Applied only when content_posting_method=DIRECT_POST. Ignored by TikTok on UPLOAD.',
+      'Required when content_posting_method=DIRECT_POST, ignored by TikTok on UPLOAD. Must be one of the privacy_level_options TikTok returns for the creator right now; ask the user to choose, never pick a default.',
   })
   privacy_level:
     | 'PUBLIC_TO_EVERYONE'
@@ -125,11 +173,22 @@ export class TikTokDto {
   autoAddMusic: 'yes' | 'no';
 
   @IsBoolean()
+  @IsTikTokDisclosure()
   @JSONSchema({
     description:
-      'Applied only when content_posting_method=DIRECT_POST. Ignored by TikTok on UPLOAD.',
+      '"Branded content": the post promotes another brand or a third party. Cannot be combined with privacy_level=SELF_ONLY. Applied only when content_posting_method=DIRECT_POST.',
   })
   brand_content_toggle: boolean;
+
+  // Optional for posts saved before it existed; when true, TikTok needs at
+  // least one of the two brand toggles (checked by IsTikTokDisclosure).
+  @IsBoolean()
+  @IsOptional()
+  @JSONSchema({
+    description:
+      'Commercial content disclosure. When true, brand_organic_toggle and/or brand_content_toggle must be true. Applied only when content_posting_method=DIRECT_POST.',
+  })
+  disclose?: boolean;
 
   @IsBoolean()
   @IsOptional()
@@ -142,7 +201,7 @@ export class TikTokDto {
   @IsBoolean()
   @JSONSchema({
     description:
-      'Applied only when content_posting_method=DIRECT_POST. Ignored by TikTok on UPLOAD.',
+      '"Your brand": the post promotes the creator or their own business. Applied only when content_posting_method=DIRECT_POST.',
   })
   brand_organic_toggle: boolean;
 

@@ -2,8 +2,11 @@
 
 import {
   FC,
+  ReactNode,
+  useEffect,
   useMemo,
 } from 'react';
+import useSWR from 'swr';
 import {
   PostComment,
   withProvider,
@@ -19,17 +22,81 @@ import { Input } from '@gitroom/react/form/input';
 import { TiktokPreview } from '@gitroom/frontend/components/new-launch/providers/tiktok/tiktok.preview';
 import { TikTokMusicSelector } from '@gitroom/frontend/components/new-launch/providers/tiktok/tiktok.music';
 import { TikTokLocationSelector } from '@gitroom/frontend/components/new-launch/providers/tiktok/tiktok.location';
+import { useCustomProviderFunction } from '@gitroom/frontend/components/launches/helpers/use.custom.provider.function';
+
+// TikTok's content sharing guidelines: the creator info is loaded fresh
+// every time the posting screen opens. Only the Content Posting API
+// ("tiktok") has it; TikTok Business keeps its own settings.
+const useTikTokCreatorInfo = (enabled: boolean) => {
+  const { integration } = useIntegration();
+  const customFunc = useCustomProviderFunction();
+  return useSWR<TikTokCreatorInfo | false>(
+    enabled && integration?.id ? `tiktok-creator-info-${integration.id}` : null,
+    () => customFunc.get('creatorInfo'),
+    {
+      revalidateOnMount: true,
+      revalidateIfStale: true,
+      revalidateOnFocus: false,
+      dedupingInterval: 0,
+    }
+  );
+};
+
+interface TikTokCreatorInfo {
+  nickname: string;
+  username: string;
+  avatar: string;
+  privacyLevelOptions: string[];
+  commentDisabled: boolean;
+  duetDisabled: boolean;
+  stitchDisabled: boolean;
+  maxVideoPostDurationSec: number;
+  canPost: boolean;
+  errorMessage?: string;
+}
+
+const Notice: FC<{ children: ReactNode; tone?: 'info' | 'error' }> = ({
+  children,
+  tone = 'info',
+}) => (
+  <div
+    className={clsx(
+      'p-[10px] mb-[18px] rounded-[10px] flex gap-[10px] items-start text-[13px] text-balance',
+      tone === 'error' ? 'bg-red-600/20 text-red-200' : 'bg-tableBorder'
+    )}
+  >
+    <div className="shrink-0 mt-[2px]">
+      <svg
+              width="20"
+              height="20"
+              viewBox="0 0 24 24"
+              fill="none"
+              xmlns="http://www.w3.org/2000/svg"
+            >
+              <path
+                d="M22.201 17.6335L14.0026 3.39569C13.7977 3.04687 13.5052 2.75764 13.1541 2.55668C12.803 2.35572 12.4055 2.25 12.001 2.25C11.5965 2.25 11.199 2.35572 10.8479 2.55668C10.4968 2.75764 10.2043 3.04687 9.99944 3.39569L1.80101 17.6335C1.60388 17.9709 1.5 18.3546 1.5 18.7454C1.5 19.1361 1.60388 19.5199 1.80101 19.8572C2.00325 20.2082 2.29523 20.499 2.64697 20.6998C2.99871 20.9006 3.39755 21.0043 3.80257 21.0001H20.1994C20.6041 21.0039 21.0026 20.9001 21.354 20.6993C21.7054 20.4985 21.997 20.2079 22.1991 19.8572C22.3965 19.52 22.5007 19.1364 22.5011 18.7456C22.5014 18.3549 22.3978 17.9711 22.201 17.6335ZM11.251 9.75006C11.251 9.55115 11.33 9.36038 11.4707 9.21973C11.6113 9.07908 11.8021 9.00006 12.001 9.00006C12.1999 9.00006 12.3907 9.07908 12.5313 9.21973C12.672 9.36038 12.751 9.55115 12.751 9.75006V13.5001C12.751 13.699 12.672 13.8897 12.5313 14.0304C12.3907 14.171 12.1999 14.2501 12.001 14.2501C11.8021 14.2501 11.6113 14.171 11.4707 14.0304C11.33 13.8897 11.251 13.699 11.251 13.5001V9.75006ZM12.001 18.0001C11.7785 18.0001 11.561 17.9341 11.376 17.8105C11.191 17.6868 11.0468 17.5111 10.9616 17.3056C10.8765 17.1 10.8542 16.8738 10.8976 16.6556C10.941 16.4374 11.0482 16.2369 11.2055 16.0796C11.3628 15.9222 11.5633 15.8151 11.7815 15.7717C11.9998 15.7283 12.226 15.7505 12.4315 15.8357C12.6371 15.9208 12.8128 16.065 12.9364 16.25C13.06 16.4351 13.126 16.6526 13.126 16.8751C13.126 17.1734 13.0075 17.4596 12.7965 17.6706C12.5855 17.8815 12.2994 18.0001 12.001 18.0001Z"
+                fill="currentColor"
+              />
+            </svg>
+    </div>
+    <div>{children}</div>
+  </div>
+);
 
 const TikTokSettings: FC<{
   values?: any;
 }> = (props) => {
-  const { watch, register } = useSettings();
+  const { watch, register, setValue } = useSettings();
   const { value, integration } = useIntegration();
   const t = useT();
 
   // Music and location come from the Business API (v1.3) - the legacy Content
   // Posting API used by the "tiktok" identifier has no such fields.
   const isBusiness = integration?.identifier === 'tiktok-business';
+  const { data: creator, isLoading: creatorLoading } = useTikTokCreatorInfo(
+    !isBusiness
+  );
+  const creatorInfo = creator || undefined;
 
   const isTitle = useMemo(() => {
     return value?.[0]?.image?.some((p) => (p?.path?.indexOf?.('mp4') ?? -1) === -1);
@@ -37,13 +104,34 @@ const TikTokSettings: FC<{
 
   const hasMedia = (value?.[0]?.image?.length ?? 0) > 0;
   const isVideo = hasMedia && !isTitle;
+  const isPhoto = hasMedia && !!isTitle;
 
   const disclose = watch('disclose');
   const autoAddMusic = watch('autoAddMusic');
   const brand_organic_toggle = watch('brand_organic_toggle');
   const brand_content_toggle = watch('brand_content_toggle');
+  const privacy_level = watch('privacy_level');
   const content_posting_method = watch('content_posting_method');
   const isUploadMode = content_posting_method === 'UPLOAD';
+
+  // Switches the creator turned off on TikTok stay off here too
+  useEffect(() => {
+    if (!creatorInfo) return;
+    if (creatorInfo.commentDisabled) setValue('comment', false);
+    if (creatorInfo.duetDisabled) setValue('duet', false);
+    if (creatorInfo.stitchDisabled) setValue('stitch', false);
+  }, [creatorInfo, setValue]);
+
+  // A privacy option that is no longer offered must be chosen again
+  useEffect(() => {
+    if (
+      creatorInfo &&
+      privacy_level &&
+      !creatorInfo.privacyLevelOptions.includes(privacy_level)
+    ) {
+      setValue('privacy_level', '');
+    }
+  }, [creatorInfo, privacy_level, setValue]);
 
   // TikTok ignores every setting except the title / content when the posting
   // method is UPLOAD, so we hide them rather than pretend they apply. The fields
@@ -60,29 +148,25 @@ const TikTokSettings: FC<{
       );
     }
     return t(
-      'tiktok_restriction_upload_video',
-      'TikTok restriction: For upload-only video, TikTok does not accept a title or message. The content will default to "#Postiz" and you can edit it inside the TikTok app before publishing.'
+      'tiktok_restriction_upload_video_inbox',
+      'TikTok restriction: For upload-only video, TikTok does not accept a title or message. Add your caption inside the TikTok app before publishing.'
     );
   }, [hasMedia, isUploadMode, isVideo, t]);
 
-  const privacyLevel = [
-    {
-      value: 'PUBLIC_TO_EVERYONE',
-      label: t('public_to_everyone', 'Public to everyone'),
-    },
-    {
-      value: 'MUTUAL_FOLLOW_FRIENDS',
-      label: t('mutual_follow_friends', 'Mutual follow friends'),
-    },
-    {
-      value: 'FOLLOWER_OF_CREATOR',
-      label: t('follower_of_creator', 'Follower of creator'),
-    },
-    {
-      value: 'SELF_ONLY',
-      label: t('self_only', 'Self only'),
-    },
-  ];
+  const privacyLabels: Record<string, string> = {
+    PUBLIC_TO_EVERYONE: t('public_to_everyone', 'Public to everyone'),
+    MUTUAL_FOLLOW_FRIENDS: t('mutual_follow_friends', 'Mutual follow friends'),
+    FOLLOWER_OF_CREATOR: t('follower_of_creator', 'Follower of creator'),
+    SELF_ONLY: t('self_only', 'Self only'),
+  };
+  // Only the options TikTok offers this creator right now
+  const privacyLevel = (
+    creatorInfo?.privacyLevelOptions ??
+    (isBusiness ? Object.keys(privacyLabels) : [])
+  ).map((item) => ({
+    value: item,
+    label: privacyLabels[item] || item,
+  }));
   const contentPostingMethod = [
     {
       value: 'DIRECT_POST',
@@ -110,44 +194,90 @@ const TikTokSettings: FC<{
     },
   ];
 
+  const turnedOff = t(
+    'tiktok_turned_off_in_tiktok',
+    'Turned off in this account\'s TikTok settings'
+  );
+  const contentKind = isPhoto ? t('photo', 'photo') : t('video', 'video');
+  const discloseLabel = brand_content_toggle
+    ? t('tiktok_label_paid_partnership', 'Your {{kind}} will be labeled "Paid partnership".', { kind: contentKind })
+    : brand_organic_toggle
+    ? t('tiktok_label_promotional', 'Your {{kind}} will be labeled "Promotional content".', { kind: contentKind })
+    : '';
+
   return (
     <div className="flex flex-col">
-      {/*<CheckTikTokValidity picture={props?.values?.[0]?.image?.[0]?.path} />*/}
-      {tiktokRestrictionNotice && (
-        <div className="bg-tableBorder p-[10px] mb-[18px] rounded-[10px] flex gap-[10px] items-start text-[13px] text-balance">
-          <div className="shrink-0 mt-[2px]">
-            <svg
-              width="20"
-              height="20"
-              viewBox="0 0 24 24"
-              fill="none"
-              xmlns="http://www.w3.org/2000/svg"
-            >
-              <path
-                d="M22.201 17.6335L14.0026 3.39569C13.7977 3.04687 13.5052 2.75764 13.1541 2.55668C12.803 2.35572 12.4055 2.25 12.001 2.25C11.5965 2.25 11.199 2.35572 10.8479 2.55668C10.4968 2.75764 10.2043 3.04687 9.99944 3.39569L1.80101 17.6335C1.60388 17.9709 1.5 18.3546 1.5 18.7454C1.5 19.1361 1.60388 19.5199 1.80101 19.8572C2.00325 20.2082 2.29523 20.499 2.64697 20.6998C2.99871 20.9006 3.39755 21.0043 3.80257 21.0001H20.1994C20.6041 21.0039 21.0026 20.9001 21.354 20.6993C21.7054 20.4985 21.997 20.2079 22.1991 19.8572C22.3965 19.52 22.5007 19.1364 22.5011 18.7456C22.5014 18.3549 22.3978 17.9711 22.201 17.6335ZM11.251 9.75006C11.251 9.55115 11.33 9.36038 11.4707 9.21973C11.6113 9.07908 11.8021 9.00006 12.001 9.00006C12.1999 9.00006 12.3907 9.07908 12.5313 9.21973C12.672 9.36038 12.751 9.55115 12.751 9.75006V13.5001C12.751 13.699 12.672 13.8897 12.5313 14.0304C12.3907 14.171 12.1999 14.2501 12.001 14.2501C11.8021 14.2501 11.6113 14.171 11.4707 14.0304C11.33 13.8897 11.251 13.699 11.251 13.5001V9.75006ZM12.001 18.0001C11.7785 18.0001 11.561 17.9341 11.376 17.8105C11.191 17.6868 11.0468 17.5111 10.9616 17.3056C10.8765 17.1 10.8542 16.8738 10.8976 16.6556C10.941 16.4374 11.0482 16.2369 11.2055 16.0796C11.3628 15.9222 11.5633 15.8151 11.7815 15.7717C11.9998 15.7283 12.226 15.7505 12.4315 15.8357C12.6371 15.9208 12.8128 16.065 12.9364 16.25C13.06 16.4351 13.126 16.6526 13.126 16.8751C13.126 17.1734 13.0075 17.4596 12.7965 17.6706C12.5855 17.8815 12.2994 18.0001 12.001 18.0001Z"
-                fill="currentColor"
-              />
-            </svg>
+      {!isBusiness && (
+        <div className="flex items-center gap-[10px] mb-[18px] text-[14px]">
+          {creatorInfo?.avatar && (
+            <img
+              src={creatorInfo.avatar}
+              alt=""
+              className="w-[28px] h-[28px] rounded-full"
+            />
+          )}
+          <div>
+            {creatorLoading
+              ? t('tiktok_loading_account', 'Loading your TikTok account...')
+              : creatorInfo
+              ? t('tiktok_posting_as', 'Posting to TikTok as {{name}}', {
+                  name:
+                    creatorInfo.nickname ||
+                    creatorInfo.username ||
+                    integration?.name,
+                })
+              : t(
+                  'tiktok_account_unavailable',
+                  'We could not load your TikTok account. Close this window and try again.'
+                )}
           </div>
-          <div>{tiktokRestrictionNotice}</div>
         </div>
       )}
+      {creatorInfo && !creatorInfo.canPost && (
+        <Notice tone="error">
+          {t(
+            'tiktok_cannot_post_now',
+            'This TikTok account cannot post right now. Please try again later.'
+          )}
+          {creatorInfo.errorMessage ? ` (${creatorInfo.errorMessage})` : ''}
+        </Notice>
+      )}
+      {isVideo && !!creatorInfo?.maxVideoPostDurationSec && (
+        <div className="text-[14px] mb-[18px] text-balance">
+          {t(
+            'tiktok_max_duration',
+            'This account can post videos up to {{seconds}} seconds long.',
+            { seconds: creatorInfo.maxVideoPostDurationSec }
+          )}
+        </div>
+      )}
+      {tiktokRestrictionNotice && <Notice>{tiktokRestrictionNotice}</Notice>}
       {isTitle && <Input label="Title" {...register('title')} maxLength={89} />}
       <div className={directPostOnly}>
         <Select
           label={t('label_who_can_see_this_video', 'Who can see this video?')}
           disabled={isUploadMode}
-          {...register('privacy_level', {
-            value: 'PUBLIC_TO_EVERYONE',
-          })}
+          {...register('privacy_level')}
         >
           <option value="">{t('select', 'Select')}</option>
           {privacyLevel.map((item) => (
-            <option key={item.value} value={item.value}>
+            <option
+              key={item.value}
+              value={item.value}
+              disabled={item.value === 'SELF_ONLY' && !!brand_content_toggle}
+            >
               {item.label}
             </option>
           ))}
         </Select>
+        {!!brand_content_toggle && (
+          <div className="-mt-[18px] mb-[18px] text-[13px] text-balance">
+            {t(
+              'tiktok_branded_not_private',
+              'Branded content visibility cannot be set to private.'
+            )}
+          </div>
+        )}
       </div>
       <div className="text-[14px] mt-[10px] mb-[18px] text-balance">
         {t(
@@ -169,7 +299,7 @@ const TikTokSettings: FC<{
           </option>
         ))}
       </Select>
-      {isUploadMode && <div className="-mt-[23px] mb-[23px] text-red-600">After posting you fill find a notification inside your Inbox about your post (not content studio)</div>}
+      {isUploadMode && <div className="-mt-[23px] mb-[23px] text-red-600">{t('tiktok_upload_inbox_notice', 'After posting you will find a notification in your TikTok inbox about your post (not in content studio). Finish and publish it there within 24 hours.')}</div>}
       <div className={clsx('flex flex-col', directPostOnly)}>
         <Select
           label={
@@ -225,25 +355,60 @@ const TikTokSettings: FC<{
         )}
         <hr className="mb-[15px] border-tableBorder" />
         <div className="text-[14px] mb-[10px]">
-          {t('tiktok_video_features', 'Video features')}
+          {t('tiktok_allow_users_to', 'Allow users to')}
         </div>
-        <div className="flex gap-[40px]">
-          <Checkbox
-            variant="hollow"
-            label={t('label_duet', 'Allow Duet')}
-            disabled={isUploadMode}
-            {...register('duet', {
-              value: false,
-            })}
-          />
-          <Checkbox
-            label={t('label_stitch', 'Allow Stitch')}
-            variant="hollow"
-            disabled={isUploadMode}
-            {...register('stitch', {
-              value: false,
-            })}
-          />
+        {/* Comment, Duet and Stitch start unchecked; photo posts only have
+            comments. Duet / Stitch / AI stay registered for photos (the DTO
+            requires them) but are hidden. */}
+        <div className="flex gap-[40px] flex-wrap">
+          <div title={creatorInfo?.commentDisabled ? turnedOff : undefined}>
+            <Checkbox
+              label={t('label_comments', 'Allow Comments')}
+              variant="hollow"
+              disabled={isUploadMode || !!creatorInfo?.commentDisabled}
+              {...register('comment', {
+                value: false,
+              })}
+            />
+          </div>
+          <div
+            className={clsx(isPhoto && 'hidden')}
+            title={creatorInfo?.duetDisabled ? turnedOff : undefined}
+          >
+            <Checkbox
+              variant="hollow"
+              label={t('label_duet', 'Allow Duet')}
+              disabled={isUploadMode || !!creatorInfo?.duetDisabled}
+              {...register('duet', {
+                value: false,
+              })}
+            />
+          </div>
+          <div
+            className={clsx(isPhoto && 'hidden')}
+            title={creatorInfo?.stitchDisabled ? turnedOff : undefined}
+          >
+            <Checkbox
+              label={t('label_stitch', 'Allow Stitch')}
+              variant="hollow"
+              disabled={isUploadMode || !!creatorInfo?.stitchDisabled}
+              {...register('stitch', {
+                value: false,
+              })}
+            />
+          </div>
+        </div>
+        {(creatorInfo?.commentDisabled ||
+          (!isPhoto &&
+            (creatorInfo?.duetDisabled || creatorInfo?.stitchDisabled))) && (
+          <div className="text-[13px] mt-[8px] text-balance">
+            {t(
+              'tiktok_some_interactions_off',
+              'Greyed-out options are turned off in this account\'s TikTok settings.'
+            )}
+          </div>
+        )}
+        <div className={clsx('mt-[20px]', isPhoto && 'hidden')}>
           <Checkbox
             label={t('video_made_with_ai', 'Video made with AI')}
             variant="hollow"
@@ -256,56 +421,28 @@ const TikTokSettings: FC<{
         <hr className="my-[15px] mb-[25px] border-tableBorder" />
         <div className="flex flex-col gap-[20px]">
           <Checkbox
-            label={t('label_comments', 'Allow Comments')}
             variant="hollow"
-            disabled={isUploadMode}
-            {...register('comment', {
-              value: true,
-            })}
-          />
-          <Checkbox
-            variant="hollow"
-            label={t('label_disclose_video_content', 'Disclose Video Content')}
+            label={t('label_disclose_post_content', 'Disclose post content')}
             disabled={isUploadMode}
             {...register('disclose', {
               value: false,
             })}
           />
-          {disclose && (
-            <div className="bg-tableBorder p-[10px] mt-[10px] rounded-[10px] flex gap-[20px] items-center">
-              <div>
-                <svg
-                  width="24"
-                  height="24"
-                  viewBox="0 0 24 24"
-                  fill="none"
-                  xmlns="http://www.w3.org/2000/svg"
-                >
-                  <path
-                    d="M22.201 17.6335L14.0026 3.39569C13.7977 3.04687 13.5052 2.75764 13.1541 2.55668C12.803 2.35572 12.4055 2.25 12.001 2.25C11.5965 2.25 11.199 2.35572 10.8479 2.55668C10.4968 2.75764 10.2043 3.04687 9.99944 3.39569L1.80101 17.6335C1.60388 17.9709 1.5 18.3546 1.5 18.7454C1.5 19.1361 1.60388 19.5199 1.80101 19.8572C2.00325 20.2082 2.29523 20.499 2.64697 20.6998C2.99871 20.9006 3.39755 21.0043 3.80257 21.0001H20.1994C20.6041 21.0039 21.0026 20.9001 21.354 20.6993C21.7054 20.4985 21.997 20.2079 22.1991 19.8572C22.3965 19.52 22.5007 19.1364 22.5011 18.7456C22.5014 18.3549 22.3978 17.9711 22.201 17.6335ZM11.251 9.75006C11.251 9.55115 11.33 9.36038 11.4707 9.21973C11.6113 9.07908 11.8021 9.00006 12.001 9.00006C12.1999 9.00006 12.3907 9.07908 12.5313 9.21973C12.672 9.36038 12.751 9.55115 12.751 9.75006V13.5001C12.751 13.699 12.672 13.8897 12.5313 14.0304C12.3907 14.171 12.1999 14.2501 12.001 14.2501C11.8021 14.2501 11.6113 14.171 11.4707 14.0304C11.33 13.8897 11.251 13.699 11.251 13.5001V9.75006ZM12.001 18.0001C11.7785 18.0001 11.561 17.9341 11.376 17.8105C11.191 17.6868 11.0468 17.5111 10.9616 17.3056C10.8765 17.1 10.8542 16.8738 10.8976 16.6556C10.941 16.4374 11.0482 16.2369 11.2055 16.0796C11.3628 15.9222 11.5633 15.8151 11.7815 15.7717C11.9998 15.7283 12.226 15.7505 12.4315 15.8357C12.6371 15.9208 12.8128 16.065 12.9364 16.25C13.06 16.4351 13.126 16.6526 13.126 16.8751C13.126 17.1734 13.0075 17.4596 12.7965 17.6706C12.5855 17.8815 12.2994 18.0001 12.001 18.0001Z"
-                    fill="white"
-                  />
-                </svg>
-              </div>
-              <div>
-                {t(
-                  'your_video_will_be_labeled_promotional',
-                  'Your video will be labeled "Promotional Content".'
-                )}
-                <br />
-                {t(
-                  'this_cannot_be_changed_once_posted',
-                  'This cannot be changed once your video is posted.'
-                )}
-              </div>
-            </div>
-          )}
-          <div className="text-[14px] my-[10px] text-balance">
+          <div className="text-[14px] text-balance">
             {t(
-              'turn_on_to_disclose_video_promotes',
-              'Turn on to disclose that this video promotes goods or services in\n          exchange for something of value. You video could promote yourself, a\n          third party, or both.'
+              'turn_on_to_disclose_post_promotes',
+              'Turn on to disclose that this post promotes goods or services in exchange for something of value. Your post could promote yourself, a third party, or both.'
             )}
           </div>
+          {disclose && !brand_organic_toggle && !brand_content_toggle && (
+            <Notice tone="error">
+              {t(
+                'tiktok_disclose_choose_one',
+                'You need to indicate if your content promotes yourself, a third party, or both.'
+              )}
+            </Notice>
+          )}
+          {disclose && !!discloseLabel && <Notice>{discloseLabel}</Notice>}
         </div>
         <div className={clsx(!disclose && 'invisible h-0 overflow-hidden', 'mt-[20px]')}>
           <Checkbox
@@ -321,59 +458,59 @@ const TikTokSettings: FC<{
               'you_are_promoting_yourself',
               'You are promoting yourself or your own brand.'
             )}
-            <br />
-            {t(
-              'this_video_will_be_classified_brand_organic',
-              'This video will be classified as Brand Organic.'
-            )}
           </div>
           <Checkbox
             variant="hollow"
             label={t('label_branded_content', 'Branded content')}
-            disabled={isUploadMode}
+            disabled={isUploadMode || privacy_level === 'SELF_ONLY'}
             {...register('brand_content_toggle', {
               value: false,
             })}
           />
           <div className="text-balance my-[10px] text-[14px]">
-            {t(
-              'you_are_promoting_another_brand',
-              'You are promoting another brand or a third party.'
-            )}
-            <br />
-            {t(
-              'this_video_will_be_classified_branded_content',
-              'This video will be classified as Branded Content.'
-            )}
+            {privacy_level === 'SELF_ONLY'
+              ? t(
+                  'tiktok_branded_not_private',
+                  'Branded content visibility cannot be set to private.'
+                )
+              : t(
+                  'you_are_promoting_another_brand',
+                  'You are promoting another brand or a third party.'
+                )}
           </div>
-          {(brand_organic_toggle || brand_content_toggle) && (
-            <div className="my-[10px] text-[14px] text-balance">
-              {t(
-                'by_posting_you_agree_to_tiktoks',
-                "By posting, you agree to TikTok's"
-              )}
-              {[
-                brand_organic_toggle || brand_content_toggle ? (
-                  <a
-                    target="_blank"
-                    className="text-[#B69DEC] hover:underline"
-                    href="https://www.tiktok.com/legal/page/global/music-usage-confirmation/en"
-                  >
-                    {t('music_usage_confirmation', 'Music Usage Confirmation')}
-                  </a>
-                ) : undefined,
-                brand_content_toggle ? <> {t('and', 'and')} </> : undefined,
-                brand_content_toggle ? (
-                  <a
-                    target="_blank"
-                    className="text-[#B69DEC] hover:underline"
-                    href="https://www.tiktok.com/legal/page/global/bc-policy/en"
-                  >
-                    {t('branded_content_policy', 'Branded Content Policy')}
-                  </a>
-                ) : undefined,
-              ].filter((f) => f)}
-            </div>
+        </div>
+        <div className="my-[10px] text-[14px] text-balance">
+          {t(
+            'by_posting_you_agree_to_tiktoks',
+            "By posting, you agree to TikTok's"
+          )}{' '}
+          {brand_content_toggle ? (
+            <>
+              <a
+                target="_blank"
+                rel="noreferrer"
+                className="text-[#B69DEC] hover:underline"
+                href="https://www.tiktok.com/legal/page/global/bc-policy/en"
+              >
+                {t('branded_content_policy', 'Branded Content Policy')}
+              </a>{' '}
+              {t('and', 'and')}{' '}
+            </>
+          ) : null}
+          <a
+            target="_blank"
+            rel="noreferrer"
+            className="text-[#B69DEC] hover:underline"
+            href="https://www.tiktok.com/legal/page/global/music-usage-confirmation/en"
+          >
+            {t('music_usage_confirmation', 'Music Usage Confirmation')}
+          </a>
+          .
+        </div>
+        <div className="text-[13px] mt-[6px] text-balance">
+          {t(
+            'tiktok_after_posting',
+            'After you post, TikTok can take a few minutes to process it. The post\'s status in the calendar shows TikTok\'s result.'
           )}
         </div>
       </div>
