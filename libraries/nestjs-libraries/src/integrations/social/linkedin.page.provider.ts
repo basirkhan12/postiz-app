@@ -1,3 +1,4 @@
+import { fetchLinkedinProfile } from '@gitroom/nestjs-libraries/integrations/social/linkedin.profile';
 import {
   AnalyticsData,
   AuthTokenDetails,
@@ -35,8 +36,6 @@ export class LinkedinPageProvider
   analyticsPreviousPeriod = true;
   override maxConcurrentJob = 2; // LinkedIn Page has professional posting limits
   override scopes = [
-    'openid',
-    'profile',
     'w_member_social',
     'r_basicprofile',
     'rw_organization_admin',
@@ -68,25 +67,12 @@ export class LinkedinPageProvider
       })
     ).json();
 
-    const { vanityName } = await (
-      await fetch('https://api.linkedin.com/v2/me', {
-        headers: {
-          Authorization: `Bearer ${accessToken}`,
-        },
-      })
-    ).json();
-
     const {
+      id,
       name,
-      sub: id,
       picture,
-    } = await (
-      await fetch('https://api.linkedin.com/v2/userinfo', {
-        headers: {
-          Authorization: `Bearer ${accessToken}`,
-        },
-      })
-    ).json();
+      username: vanityName,
+    } = await fetchLinkedinProfile(accessToken);
 
     return {
       id,
@@ -255,24 +241,11 @@ export class LinkedinPageProvider
     this.checkScopes(this.scopes, scope);
 
     const {
+      id,
       name,
-      sub: id,
       picture,
-    } = await (
-      await fetch('https://api.linkedin.com/v2/userinfo', {
-        headers: {
-          Authorization: `Bearer ${accessToken}`,
-        },
-      })
-    ).json();
-
-    const { vanityName } = await (
-      await fetch('https://api.linkedin.com/v2/me', {
-        headers: {
-          Authorization: `Bearer ${accessToken}`,
-        },
-      })
-    ).json();
+      username: vanityName,
+    } = await fetchLinkedinProfile(accessToken);
 
     // without the member id every failed lookup would share one placeholder,
     // and with it the tokens of every channel connected that way

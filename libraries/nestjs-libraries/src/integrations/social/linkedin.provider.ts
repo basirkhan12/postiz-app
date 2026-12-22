@@ -1,3 +1,4 @@
+import { fetchLinkedinProfile } from '@gitroom/nestjs-libraries/integrations/social/linkedin.profile';
 import {
   AuthTokenDetails,
   PendingCheckResponse,
@@ -68,8 +69,6 @@ export class LinkedinProvider extends SocialAbstract implements SocialProvider {
 
   isBetweenSteps = false;
   scopes = [
-    'openid',
-    'profile',
     'w_member_social',
     'r_basicprofile',
     'rw_organization_admin',
@@ -153,25 +152,12 @@ export class LinkedinProvider extends SocialAbstract implements SocialProvider {
       })
     ).json();
 
-    const { vanityName } = await (
-      await fetch('https://api.linkedin.com/v2/me', {
-        headers: {
-          Authorization: `Bearer ${accessToken}`,
-        },
-      })
-    ).json();
-
     const {
+      id,
       name,
-      sub: id,
       picture,
-    } = await (
-      await fetch('https://api.linkedin.com/v2/userinfo', {
-        headers: {
-          Authorization: `Bearer ${accessToken}`,
-        },
-      })
-    ).json();
+      username: vanityName,
+    } = await fetchLinkedinProfile(accessToken);
 
     return {
       id,
@@ -234,24 +220,15 @@ export class LinkedinProvider extends SocialAbstract implements SocialProvider {
     this.checkScopes(this.scopes, scope);
 
     const {
+      id,
       name,
-      sub: id,
       picture,
-    } = await (
-      await fetch('https://api.linkedin.com/v2/userinfo', {
-        headers: {
-          Authorization: `Bearer ${accessToken}`,
-        },
-      })
-    ).json();
+      username: vanityName,
+    } = await fetchLinkedinProfile(accessToken);
 
-    const { vanityName } = await (
-      await fetch('https://api.linkedin.com/v2/me', {
-        headers: {
-          Authorization: `Bearer ${accessToken}`,
-        },
-      })
-    ).json();
+    if (!id) {
+      throw new Error('Could not load the LinkedIn profile');
+    }
 
     return {
       id,
