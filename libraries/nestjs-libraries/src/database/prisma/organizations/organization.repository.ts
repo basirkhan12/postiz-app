@@ -76,6 +76,32 @@ export class OrganizationRepository {
     return this._organization.model.organization.count();
   }
 
+  // Workspaces for the admin's Clients page: names, owners and channel
+  // counts only, never tokens or settings
+  listForAdmin() {
+    return this._organization.model.organization.findMany({
+      where: { deletedAt: null },
+      orderBy: { createdAt: 'desc' },
+      take: 500,
+      select: {
+        id: true,
+        name: true,
+        createdAt: true,
+        users: {
+          where: { role: 'SUPERADMIN' },
+          take: 1,
+          select: { user: { select: { email: true } } },
+        },
+        _count: {
+          select: {
+            Integration: { where: { deletedAt: null } },
+            users: true,
+          },
+        },
+      },
+    });
+  }
+
   // The org's owner (an invite only ever grants USER or ADMIN), so inviting a
   // super admin into an org can't turn its API key into the super-admin API
   getSuperAdminUser(orgId: string) {

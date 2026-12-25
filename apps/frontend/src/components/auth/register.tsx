@@ -42,7 +42,8 @@ type Inputs = {
   providerToken: string;
   provider: string;
 };
-export function Register() {
+export type ClientInvite = { token: string; email: string; company: string };
+export function Register({ invite }: { invite?: ClientInvite } = {}) {
   const getQuery = useSearchParams();
   const fetch = useFetch();
   const [provider] = useState(getQuery?.get('provider')?.toUpperCase());
@@ -69,6 +70,9 @@ export function Register() {
       setShow(true);
     }
   }, [provider, code]);
+  if (invite) {
+    return <RegisterAfter token="" provider="LOCAL" invite={invite} />;
+  }
   if (!code && !provider) {
     return <RegisterAfter token="" provider="LOCAL" />;
   }
@@ -91,9 +95,11 @@ function getHelpfulReasonForRegistrationFailure(httpCode: number) {
 export function RegisterAfter({
   token,
   provider,
+  invite,
 }: {
   token: string;
   provider: string;
+  invite?: ClientInvite;
 }) {
   const t = useT();
   const {
@@ -121,6 +127,7 @@ export function RegisterAfter({
     defaultValues: {
       providerToken: token,
       provider: provider,
+      ...(invite ? { email: invite.email, company: invite.company } : {}),
     },
   });
   const fetchData = useFetch();
@@ -130,6 +137,7 @@ export function RegisterAfter({
       method: 'POST',
       body: JSON.stringify({
         ...data,
+        ...(invite ? { email: invite.email, invite: invite.token } : {}),
         datafast_visitor_id,
         attribution: getAttribution(),
         ...(pixelsEnabled ? { trackSignup: true } : {}),
@@ -173,11 +181,20 @@ export function RegisterAfter({
               {t('sign_up', 'Sign Up')}
             </h1>
           </div>
-          <div className="text-[14px] mt-[32px] mb-[12px]">
-            {t('continue_with', 'Continue With')}
-          </div>
+          {invite ? (
+            <div className="text-[14px] mt-[32px] mb-[12px]">
+              {t(
+                'invite_create_account',
+                'You have been invited. Choose a password to create your account.'
+              )}
+            </div>
+          ) : (
+            <div className="text-[14px] mt-[32px] mb-[12px]">
+              {t('continue_with', 'Continue With')}
+            </div>
+          )}
           <div className="flex flex-col text-[14px]">
-            {!isAfterProvider &&
+            {!isAfterProvider && !invite &&
               (!isGeneral ? (
                 <GithubProvider />
               ) : (
@@ -192,7 +209,7 @@ export function RegisterAfter({
                   {billingEnabled && <WalletProvider />}
                 </div>
               ))}
-            {!isAfterProvider && (
+            {!isAfterProvider && !invite && (
               <div className="h-[20px] mb-[24px] mt-[24px] relative">
                 <div className="absolute w-full h-[1px] bg-fifth top-[50%] -translate-y-[50%]" />
                 <div
@@ -210,6 +227,7 @@ export function RegisterAfter({
                       label="Email"
                       translationKey="label_email"
                       {...form.register('email')}
+                      readOnly={!!invite}
                       type="email"
                       placeholder={t('email_address', 'Email Address')}
                     />
@@ -239,7 +257,7 @@ export function RegisterAfter({
                 )}
                 &nbsp;
                 <a
-                  href={`https://postiz.com/terms`}
+                  href="/terms"
                   className="underline hover:font-bold"
                   rel="nofollow"
                 >
@@ -248,7 +266,7 @@ export function RegisterAfter({
                 &nbsp;
                 {t('and', 'and')}&nbsp;
                 <a
-                  href={`https://postiz.com/privacy`}
+                  href="/privacy"
                   rel="nofollow"
                   className="underline hover:font-bold"
                 >

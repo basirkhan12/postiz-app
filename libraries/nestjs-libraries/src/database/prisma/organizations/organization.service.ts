@@ -34,6 +34,17 @@ export class OrganizationService {
     return this._organizationRepository.getCount();
   }
 
+  async listForAdmin() {
+    return (await this._organizationRepository.listForAdmin()).map((org) => ({
+      id: org.id,
+      name: org.name,
+      createdAt: org.createdAt,
+      ownerEmail: org.users[0]?.user?.email || '',
+      channels: org._count.Integration,
+      members: org._count.users,
+    }));
+  }
+
   async createMaxUser(id: string, name: string, saasName: string, email: string) {
     return this._organizationRepository.createMaxUser(id, name, saasName, email);
   }

@@ -1434,6 +1434,21 @@ const ViewStats = () => {
   );
 };
 
+const ViewClients = () => {
+  const t = useT();
+  const handleClick = useCallback(() => {
+    window.location.href = '/admin/clients';
+  }, []);
+  return (
+    <div
+      className="px-[10px] rounded-[4px] bg-green-700 text-white cursor-pointer whitespace-nowrap"
+      onClick={handleClick}
+    >
+      {t('view_clients', 'Clients')}
+    </div>
+  );
+};
+
 const ImportDebugPost = () => {
   const { openModal } = useModals();
   const t = useT();
@@ -1722,6 +1737,7 @@ export const Impersonate = () => {
                 </div>
                 <ImportDebugPost />
                 <AddAnnouncement />
+                <ViewClients />
                 <ViewErrors />
                 <ViewStats />
               </div>

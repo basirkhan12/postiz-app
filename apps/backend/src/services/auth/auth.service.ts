@@ -46,6 +46,57 @@ export class AuthService {
     return (await this._organizationService.getCount()) === 0;
   }
 
+  // A client invite is a signed token for one email, valid for 7 days. It
+  // has no user id, so the auth middleware never takes it as a session. It
+  // works once: after sign-up the email exists and a second sign-up fails.
+  private static CLIENT_INVITE = 'client-invite';
+
+  async createClientInvite(email: string, company: string) {
+    const address = email.trim().toLowerCase();
+    if (await this._userService.getUserByEmail(address)) {
+      throw new Error('An account with this email already exists');
+    }
+    const token = AuthChecker.signJWT(
+      { type: AuthService.CLIENT_INVITE, email: address, company: company.trim() },
+      { expiresIn: '7d', audience: AuthService.CLIENT_INVITE }
+    );
+    return {
+      url: `${process.env.FRONTEND_URL}/auth?invite=${encodeURIComponent(token)}`,
+      email: address,
+      expiresAt: dayjs().add(7, 'day').toDate(),
+    };
+  }
+
+  readClientInvite(token?: string): { email: string; company: string } | null {
+    if (!token) {
+      return null;
+    }
+    try {
+      const payload = AuthChecker.verifyJWT(token, {
+        audience: AuthService.CLIENT_INVITE,
+      }) as { type?: string; email?: string; company?: string; id?: string };
+      if (
+        payload?.type !== AuthService.CLIENT_INVITE ||
+        payload.id ||
+        typeof payload.email !== 'string' ||
+        !payload.email
+      ) {
+        return null;
+      }
+      return { email: payload.email, company: payload.company || '' };
+    } catch (e) {
+      return null;
+    }
+  }
+
+  private inviteAllows(provider: Provider, body: CreateOrgUserDto) {
+    if (provider !== Provider.LOCAL) {
+      return false;
+    }
+    const invite = this.readClientInvite(body.invite);
+    return !!invite && invite.email === body.email.toLowerCase();
+  }
+
   async routeAuth(
     provider: Provider,
     body: CreateOrgUserDto | LoginUserDto,
@@ -73,7 +124,10 @@ export class AuthService {
           throw new Error('Email already exists');
         }
 
-        if (!(await this.canRegister(provider))) {
+        if (
+          !this.inviteAllows(provider, body) &&
+          !(await this.canRegister(provider))
+        ) {
           throw new Error('Registration is disabled');
         }
 

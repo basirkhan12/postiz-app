@@ -1,7 +1,9 @@
 import {
+  Body,
   Controller,
   Get,
   HttpException,
+  Post,
   Query,
 } from '@nestjs/common';
 import { GetUserFromRequest } from '@gitroom/nestjs-libraries/user/user.from.request';
@@ -10,13 +12,18 @@ import { ApiTags } from '@nestjs/swagger';
 import { ErrorsService } from '@gitroom/nestjs-libraries/database/prisma/errors/errors.service';
 import { AdminStatsService } from '@gitroom/nestjs-libraries/database/prisma/admin-stats/admin-stats.service';
 import dayjs from 'dayjs';
+import { AuthService } from '@gitroom/backend/services/auth/auth.service';
+import { OrganizationService } from '@gitroom/nestjs-libraries/database/prisma/organizations/organization.service';
+import { CreateClientInviteDto } from '@gitroom/nestjs-libraries/dtos/admin/create.client.invite.dto';
 
 @ApiTags('Admin')
 @Controller('/admin')
 export class AdminController {
   constructor(
     private _errorsService: ErrorsService,
-    private _adminStatsService: AdminStatsService
+    private _adminStatsService: AdminStatsService,
+    private _authService: AuthService,
+    private _organizationService: OrganizationService
   ) {}
 
   private assertSuperAdmin(user: User) {
@@ -48,6 +55,26 @@ export class AdminController {
   async listPlatforms(@GetUserFromRequest() user: User) {
     this.assertSuperAdmin(user);
     return this._errorsService.listPlatforms();
+  }
+
+  // Clients: public sign-up stays closed, the admin invites each client
+  @Get('/clients')
+  async listClients(@GetUserFromRequest() user: User) {
+    this.assertSuperAdmin(user);
+    return this._organizationService.listForAdmin();
+  }
+
+  @Post('/clients/invite')
+  async inviteClient(
+    @GetUserFromRequest() user: User,
+    @Body() body: CreateClientInviteDto
+  ) {
+    this.assertSuperAdmin(user);
+    try {
+      return await this._authService.createClientInvite(body.email, body.company);
+    } catch (e: any) {
+      throw new HttpException(e?.message || 'Could not create the invite', 400);
+    }
   }
 
   @Get('/stats')

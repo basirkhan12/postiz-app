@@ -48,6 +48,17 @@ export class AuthController {
     };
   }
 
+  // The register page checks a client invite link before showing the form
+  @Get('/invite')
+  invite(@Query('token') token: string, @Res() response: Response) {
+    const invite = this._authService.readClientInvite(token);
+    if (!invite) {
+      response.status(400).json({ valid: false });
+      return;
+    }
+    response.status(200).json({ valid: true, ...invite });
+  }
+
   // URL parameters the app keeps until sign-up for the attribution tools
   @Get('/attribution')
   attribution() {

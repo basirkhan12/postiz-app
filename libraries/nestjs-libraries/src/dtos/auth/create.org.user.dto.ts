@@ -61,4 +61,11 @@ export class CreateOrgUserDto {
   @IsOptional()
   @IsBoolean()
   trackSignup?: boolean;
+
+  // An admin's client invite: lets this one email sign up while public
+  // sign-up is closed, checked by AuthService
+  @IsOptional()
+  @IsString()
+  @MaxLength(2048)
+  invite?: string;
 }

@@ -10,8 +10,44 @@ export const metadata: Metadata = {
   title: `${isGeneralServerSide() ? 'Ledgivo Social' : 'Gitroom'} Register`,
   description: '',
 };
-export default async function Auth(params: {searchParams: Promise<{provider: string}>}) {
+export default async function Auth(params: {
+  searchParams: Promise<{ provider: string; invite?: string }>;
+}) {
   const t = await getT();
+  const inviteToken = (await params?.searchParams)?.invite;
+  if (inviteToken) {
+    // a client invite from the admin: sign-up for that one email only
+    const invite = await (
+      await internalFetch(
+        `/auth/invite?token=${encodeURIComponent(inviteToken)}`
+      )
+    )
+      .json()
+      .catch(() => ({ valid: false }));
+    if (!invite?.valid) {
+      return (
+        <div className="text-center">
+          {t(
+            'invite_link_invalid',
+            'This invite link is invalid or has expired. Ask for a new one.'
+          )}
+          <br />
+          <Link className="underline hover:font-bold" href="/auth/login">
+            {t('login_instead', 'Login instead')}
+          </Link>
+        </div>
+      );
+    }
+    return (
+      <Register
+        invite={{
+          token: inviteToken,
+          email: invite.email,
+          company: invite.company,
+        }}
+      />
+    );
+  }
   if (process.env.DISABLE_REGISTRATION === 'true') {
     const canRegister = (
       await (await internalFetch('/auth/can-register')).json()
